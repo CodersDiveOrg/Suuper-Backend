@@ -1,3 +1,4 @@
+import { friendlyAiError } from "./runtime/providers/errors";
 import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Req, Res } from "@nestjs/common";
 import { RequirePermission } from "@platform/shared-auth";
 import type { BusinessContext } from "@platform/shared-types";
@@ -107,7 +108,7 @@ export class ConversationsController {
     } catch (err) {
       // Before the stream opened this is an ordinary HTTP error (Nest's filter handles it).
       if (!opened) throw err;
-      write("error", { type: "error", message: (err as Error).message });
+      write("error", { type: "error", message: friendlyAiError(err) });
       res.end();
     } finally {
       if (heartbeat) clearInterval(heartbeat);

@@ -9,6 +9,24 @@ const MAX_OUTPUT_TOKENS = 32_000;
 const SKIP_SIGNATURE = "skip_thought_signature_validator";
 // Finish reasons where Gemini declined to answer.
 const BLOCKED = new Set(["SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII", "RECITATION", "IMAGE_SAFETY"]);
+// Overloaded / rate-limited / flaky: worth another try.
+const RETRYABLE = new Set([429, 500, 502, 503, 504]);
+const RETRY_DELAYS_MS = [1_000, 3_000];
+// When a model stays overloaded after retries, try this lighter one instead.
+const OVERLOAD_FALLBACK: Record<string, string> = {
+  "gemini-4-argon": "gemini-3.8-flash",
+  "gemini-3.8-flash": "gemini-3.5-flash-lite",
+};
+
+function errorStatus(err: unknown): number | undefined {
+  const status = (err as { status?: unknown })?.status;
+  if (typeof status === "number") return status;
+  // Errors thrown mid-stream sometimes only carry the status inside the message JSON.
+  const match = /"code"\s*:\s*(\d{3})/.exec(String((err as Error)?.message ?? ""));
+  return match ? Number(match[1]) : undefined;
+}
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function toolResultText(block: Extract<ContentBlockParam, { type: "tool_result" }>): string {
   return typeof block.content === "string"
@@ -33,7 +51,37 @@ export class GeminiProvider implements ModelProvider {
     this.client = new GoogleGenAI({ apiKey });
   }
 
+  /**
+   * Retries overloaded/rate-limited calls, then falls back to a lighter Gemini
+   * model. Only while nothing has been streamed yet: after the first text a
+   * retry would repeat it.
+   */
   async runTurn(request: TurnRequest, onText: (delta: string) => void): Promise<TurnResult> {
+    let model = request.model;
+    let attempt = 0;
+    for (;;) {
+      let streamed = false;
+      try {
+        return await this.runOnce({ ...request, model }, (delta) => {
+          streamed = true;
+          onText(delta);
+        });
+      } catch (err) {
+        const status = errorStatus(err);
+        if (streamed || !status || !RETRYABLE.has(status)) throw err;
+        if (attempt < RETRY_DELAYS_MS.length) {
+          await sleep(RETRY_DELAYS_MS[attempt++]);
+          continue;
+        }
+        const lighter = OVERLOAD_FALLBACK[model];
+        if (!lighter) throw err;
+        model = lighter;
+        attempt = 0;
+      }
+    }
+  }
+
+  private async runOnce(request: TurnRequest, onText: (delta: string) => void): Promise<TurnResult> {
     const stream = await this.client.models.generateContentStream({
       model: request.model,
       contents: this.toContents(request.messages),

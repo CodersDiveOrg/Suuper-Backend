@@ -2,6 +2,7 @@ import { Body, Controller, Post, Req, Res } from "@nestjs/common";
 import { RequirePermission } from "@platform/shared-auth";
 import type { BusinessContext } from "@platform/shared-types";
 import type { Request, Response } from "express";
+import { friendlyAiError } from "../agents/runtime/providers/errors";
 import { AssistantService, type AssistantEvent } from "./assistant.service";
 
 const HEARTBEAT_MS = 15_000;
@@ -48,7 +49,7 @@ export class AssistantController {
       res.end();
     } catch (err) {
       if (!opened) throw err;
-      write({ type: "error", message: (err as Error).message });
+      write({ type: "error", message: friendlyAiError(err) });
       res.end();
     } finally {
       if (heartbeat) clearInterval(heartbeat);
