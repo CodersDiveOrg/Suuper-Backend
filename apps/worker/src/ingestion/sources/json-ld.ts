@@ -5,7 +5,8 @@ import type { ScrapedProduct } from "../scraped-product";
 
 const MAX_LINKS_TO_CRAWL = 12;
 const CRAWL_CONCURRENCY = 4;
-const PRODUCT_PATH_HINTS = ["/product/", "/products/", "/item/", "/shop/"];
+// Listing-style catalogs (real estate, rentals, classifieds) use these paths instead of /product/.
+const PRODUCT_PATH_HINTS = ["/product/", "/products/", "/item/", "/shop/", "/property/", "/properties/", "/listing/", "/listings/"];
 
 /** Most storefronts (any platform, including custom-built ones) embed schema.org
  * Product markup for SEO rich snippets. Reads the given page plus a bounded set
