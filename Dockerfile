@@ -1,7 +1,9 @@
 # One image for every backend service (api-gateway, identity, bot, knowledge,
 # mcp-gateway, worker). docker-compose.prod.yml picks the service by working_dir.
 # Built by GitHub Actions (.github/workflows/docker.yml), never on the server.
-FROM node:22-alpine
+# Official Docker image via AWS's public mirror: Docker Hub rate-limits/refuses
+# GitHub Actions runners ("too many failed login attempts", Dec 2026).
+FROM public.ecr.aws/docker/library/node:22-alpine
 
 RUN apk add --no-cache openssl && corepack enable
 WORKDIR /app
